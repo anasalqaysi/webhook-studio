@@ -1,6 +1,6 @@
 const endpoint =
   process.env.INSIGHTS_URL ||
-  "https://anas-auto-reply-dashboard.netlify.app/api/insights";
+  "https://anas-auto-reply-dashboard.vercel.app/api/insights";
 
 const res = await fetch(endpoint, { method: "GET" });
 const json = await res.json().catch(() => ({}));

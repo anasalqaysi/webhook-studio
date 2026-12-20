@@ -8,7 +8,7 @@ import {
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 
 function parseServiceAccount(): ServiceAccount | null {
-  // Option 1: Full service account JSON string (convenient for Vercel/Netlify)
+  // Option 1: Full service account JSON string (convenient for Vercel)
   const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   if (rawJson) {
     try {
