@@ -1,0 +1,246 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { SetupNotice } from "@/components/SetupNotice";
+import { LogStatusBadge, PlatformBadge } from "@/components/StatusBadge";
+import type {
+  ChannelPlatform,
+  WebhookLogRecord,
+  WebhookLogStatus,
+} from "@/types/domain";
+
+function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat("ar-SA", {
+    dateStyle: "short",
+    timeStyle: "medium",
+  }).format(new Date(iso));
+}
+
+export default function LogsPage() {
+  const [logs, setLogs] = useState<WebhookLogRecord[]>([]);
+  const [statusFilter, setStatusFilter] = useState<WebhookLogStatus | "">("");
+  const [platformFilter, setPlatformFilter] = useState<ChannelPlatform | "">("");
+  const [autoRefresh, setAutoRefresh] = useState(false);
+
+  const [loading, setLoading] = useState(true);
+  const [unconfigured, setUnconfigured] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchLogs = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setUnconfigured(false);
+
+    try {
+      const params = new URLSearchParams({ limit: "100" });
+      if (statusFilter) params.set("status", statusFilter);
+      if (platformFilter) params.set("platform", platformFilter);
+
+      const res = await fetch(`/api/logs?${params.toString()}`, {
+        cache: "no-store",
+      });
+      const json = await res.json();
+
+      if (res.status === 503 && json.configured === false) {
+        setUnconfigured(true);
+        setError(json.error);
+        setLogs([]);
+        return;
+      }
+
+      if (!res.ok) throw new Error(json.error || "تعذر جلب السجلات.");
+
+      setLogs(json.data ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "حدث خطأ غير متوقع.");
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, platformFilter]);
+
+  useEffect(() => {
+    fetchLogs();
+  }, [fetchLogs]);
+
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const id = window.setInterval(fetchLogs, 10000);
+    return () => window.clearInterval(id);
+  }, [autoRefresh, fetchLogs]);
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">
+            السجلات المباشرة
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            تتبع التعليقات الواردة عبر الويب هوك، حالة الإرسال، وتفاصيل أخطاء الـ API.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoRefresh}
+              onChange={(e) => setAutoRefresh(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[#0F2942]"
+            />
+            <span>تحديث تلقائي (10 ثوانٍ)</span>
+          </label>
+
+          <button
+            type="button"
+            onClick={fetchLogs}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            <span>تحديث</span>
+          </button>
+        </div>
+      </div>
+
+      {unconfigured && error && <SetupNotice message={error} />}
+
+      {!unconfigured && error && (
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white p-4">
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="status-filter"
+            className="text-xs font-medium text-slate-600"
+          >
+            الحالة:
+          </label>
+          <select
+            id="status-filter"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as WebhookLogStatus | "")
+            }
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900"
+          >
+            <option value="">الكل</option>
+            <option value="sent">تم الإرسال</option>
+            <option value="failed">فشل</option>
+            <option value="ignored">تم التجاهل</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="platform-filter"
+            className="text-xs font-medium text-slate-600"
+          >
+            المنصة:
+          </label>
+          <select
+            id="platform-filter"
+            value={platformFilter}
+            onChange={(e) =>
+              setPlatformFilter(e.target.value as ChannelPlatform | "")
+            }
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900"
+          >
+            <option value="">الكل</option>
+            <option value="instagram">إنستقرام</option>
+            <option value="messenger">ماسنجر</option>
+            <option value="whatsapp">واتساب</option>
+            <option value="telegram">تيليقرام</option>
+          </select>
+        </div>
+
+        <span className="ms-auto text-xs text-slate-500">
+          عدد السجلات المعروضة: {logs.length}
+        </span>
+      </div>
+
+      {/* Table */}
+      <section className="rounded-lg border border-slate-200 bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-start">
+            <thead className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-600">
+              <tr>
+                <th className="py-3 px-4 text-start">التوقيت</th>
+                <th className="py-3 px-4 text-start">المنصة</th>
+                <th className="py-3 px-4 text-start">المستخدم</th>
+                <th className="py-3 px-4 text-start">نص التعليق</th>
+                <th className="py-3 px-4 text-start">الحالة</th>
+                <th className="py-3 px-4 text-start">ملاحظات / أخطاء API</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                    جاري تحميل السجلات...
+                  </td>
+                </tr>
+              ) : logs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                    لا توجد سجلات مطابقة لمعايير التصفية الحالية.
+                  </td>
+                </tr>
+              ) : (
+                logs.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/70 align-top">
+                    <td className="py-3 px-4 whitespace-nowrap text-xs text-slate-500">
+                      <div>{formatDateTime(log.created_at)}</div>
+                      <div
+                        dir="ltr"
+                        className="mt-0.5 font-mono text-[11px] text-slate-400"
+                      >
+                        {log.event_id}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <PlatformBadge platform={log.platform} />
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap font-mono text-xs text-slate-800">
+                      {log.sender_username ? `@${log.sender_username}` : "—"}
+                    </td>
+                    <td className="py-3 px-4 max-w-xs text-slate-800 break-words">
+                      {log.comment_text || "—"}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <LogStatusBadge status={log.status} />
+                    </td>
+                    <td className="py-3 px-4 max-w-sm text-xs break-words">
+                      {log.error_message ? (
+                        <span
+                          className={
+                            log.status === "failed"
+                              ? "text-rose-700 font-medium"
+                              : "text-slate-500"
+                          }
+                        >
+                          {log.error_message}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
