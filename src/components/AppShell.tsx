@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BarChart3,
-  BookOpen,
   FileText,
   GraduationCap,
   LayoutDashboard,
@@ -30,16 +29,11 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/course-waitlist", label: "استبيان الدورة", icon: GraduationCap },
   { href: "/blog-content", label: "محتوى المدونة", icon: FileText },
   { href: "/connections", label: "الإعدادات والربط", icon: Link2 },
-  { href: "/r", label: "صفحة الموارد العامة", icon: BookOpen },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  if (pathname.startsWith("/r")) {
-    return <>{children}</>;
-  }
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
