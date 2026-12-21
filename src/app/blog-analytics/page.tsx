@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  Activity,
+  ExternalLink,
   Eye,
   Globe,
   Heart,
@@ -79,11 +81,49 @@ const COUNTRY_LABELS: Record<string, string> = {
   UN: "غير محدد",
 };
 
+interface ClarityResponse {
+  configured: boolean;
+  cached?: boolean;
+  projectId: string;
+  updatedAt?: string;
+  error?: string;
+  metrics: {
+    sessions: number;
+    distinctUsers: number;
+    pagesPerSession: number;
+    totalEngagementSec: number;
+    activeEngagementSec: number;
+    scrollDepthPct: number;
+    deadClicks: number;
+    rageClicks: number;
+    quickbacks: number;
+  } | null;
+}
+
 export default function BlogAnalyticsPage() {
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [data, setData] = useState<AnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [clarity, setClarity] = useState<ClarityResponse | null>(null);
+  const [clarityLoading, setClarityLoading] = useState(true);
+
+  const loadClarity = useCallback(async (forceRefresh = false) => {
+    setClarityLoading(true);
+    try {
+      const res = await fetch(
+        `/api/blog/clarity${forceRefresh ? "?refresh=1" : ""}`,
+        { cache: "no-store" }
+      );
+      const json = (await res.json()) as ClarityResponse;
+      setClarity(json);
+    } catch {
+      setClarity(null);
+    } finally {
+      setClarityLoading(false);
+    }
+  }, []);
 
   const loadAnalytics = useCallback(async (selectedDays: number) => {
     setLoading(true);
@@ -108,6 +148,10 @@ export default function BlogAnalyticsPage() {
   useEffect(() => {
     void loadAnalytics(days);
   }, [days, loadAnalytics]);
+
+  useEffect(() => {
+    void loadClarity(false);
+  }, [loadClarity]);
 
   const maxDailyViews = Math.max(
     1,
@@ -420,6 +464,106 @@ export default function BlogAnalyticsPage() {
             </table>
           </div>
         )}
+      </section>
+
+      {/* Separate Microsoft Clarity UX Insights Section (Last 3 Days, Cached) */}
+      <section className="rounded-lg border border-slate-200 bg-white">
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-sky-600" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                رؤى تجربة المستخدم — Microsoft Clarity (آخر 3 أيام)
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              قسم مستقل عن إحصائياتنا الأساسية لقياس التفاعل وعمق القراءة (تُحفظ مؤقتاً كل 3 ساعات لحماية الحد اليومي).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadClarity(true)}
+              disabled={clarityLoading}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${clarityLoading ? "animate-spin" : ""}`}
+              />
+              <span>تحديث Clarity</span>
+            </button>
+            <a
+              href={`https://clarity.microsoft.com/projects/view/${clarity?.projectId || "zw4cdbvcf5"}/dashboard`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700"
+            >
+              <span>خرائط الحرارة والتسجيلات</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </div>
+
+        <div className="p-5">
+          {clarityLoading && !clarity ? (
+            <p className="py-4 text-center text-xs text-slate-500">
+              جاري جلب مؤشرات Microsoft Clarity...
+            </p>
+          ) : clarity?.error ? (
+            <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+              {clarity.error}
+            </p>
+          ) : clarity?.metrics ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3.5">
+                  <p className="text-[11px] text-slate-500">الجلسات (3 أيام)</p>
+                  <p className="mt-1 text-lg font-bold text-slate-900 font-mono">
+                    {clarity.metrics.sessions}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3.5">
+                  <p className="text-[11px] text-slate-500">التفاعل النشط</p>
+                  <p className="mt-1 text-lg font-bold text-slate-900 font-mono">
+                    {clarity.metrics.activeEngagementSec} ث
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3.5">
+                  <p className="text-[11px] text-slate-500">عمق التمرير</p>
+                  <p className="mt-1 text-lg font-bold text-sky-700 font-mono">
+                    {clarity.metrics.scrollDepthPct}%
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3.5">
+                  <p className="text-[11px] text-slate-500">نقرات ميتة (Dead)</p>
+                  <p className="mt-1 text-lg font-bold text-slate-900 font-mono">
+                    {clarity.metrics.deadClicks}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-3.5">
+                  <p className="text-[11px] text-slate-500">نقرات متكررة (Rage)</p>
+                  <p className="mt-1 text-lg font-bold text-slate-900 font-mono">
+                    {clarity.metrics.rageClicks}
+                  </p>
+                </div>
+              </div>
+              {clarity.updatedAt ? (
+                <p className="text-[11px] text-slate-400">
+                  آخر مزامنة:{" "}
+                  <span dir="ltr" className="font-mono">
+                    {new Date(clarity.updatedAt).toLocaleString("ar-SA")}
+                  </span>
+                  {clarity.cached ? " (من الذاكرة المؤقتة)" : " (تحديث مباشر)"}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              لم تتوفر بيانات من Microsoft Clarity بعد.
+            </p>
+          )}
+        </div>
       </section>
     </div>
   );
