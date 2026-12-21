@@ -11,6 +11,7 @@ import {
   Link2,
   Menu,
   SlidersHorizontal,
+  TrendingUp,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -28,6 +29,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/logs", label: "السجلات المباشرة", icon: Activity },
   { href: "/course-waitlist", label: "استبيان الدورة", icon: GraduationCap },
   { href: "/blog-content", label: "محتوى المدونة", icon: FileText },
+  { href: "/blog-analytics", label: "تحليلات المدونة", icon: TrendingUp },
   { href: "/connections", label: "الإعدادات والربط", icon: Link2 },
 ];
 

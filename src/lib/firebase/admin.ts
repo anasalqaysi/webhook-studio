@@ -85,6 +85,8 @@ export const COLLECTIONS = {
   WEBHOOK_LOGS: "webhook_logs",
   COURSE_WAITLIST: "course_waitlist",
   BLOG_SETTINGS: "blog_settings",
+  BLOG_LIKES: "blog_likes",
+  BLOG_ANALYTICS: "blog_analytics",
 } as const;
 
 /**
