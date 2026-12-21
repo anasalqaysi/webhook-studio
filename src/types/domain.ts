@@ -56,10 +56,13 @@ export interface WebhookLogRecord {
   platform: ChannelPlatform;
   account_id: string | null;
   automation_id: string | null;
+  sender_id?: string | null;
   sender_username: string | null;
   comment_text: string | null;
   status: WebhookLogStatus;
   error_message: string | null;
+  manual_reply?: boolean;
+  replied_at?: string | null;
   created_at: string;
 }
 

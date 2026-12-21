@@ -65,6 +65,7 @@ async function writeLogEntry(params: {
   platform: ChannelPlatform;
   accountId: string | null;
   automationId: string | null;
+  senderId?: string | null;
   senderUsername: string | null;
   commentText: string | null;
   status: WebhookLogStatus;
@@ -80,6 +81,7 @@ async function writeLogEntry(params: {
       platform: params.platform,
       account_id: params.accountId,
       automation_id: params.automationId,
+      sender_id: params.senderId ?? null,
       sender_username: params.senderUsername,
       comment_text: params.commentText,
       status: params.status,
@@ -195,6 +197,7 @@ async function processSingleEvent(
       platform: event.platform,
       accountId: account.id,
       automationId: null,
+      senderId: event.senderId,
       senderUsername: event.senderUsername,
       commentText: event.text,
       status: "ignored",
@@ -220,6 +223,7 @@ async function processSingleEvent(
     platform: event.platform,
     accountId: account.id,
     automationId: matchedRule.id,
+    senderId: event.senderId,
     senderUsername: event.senderUsername,
     commentText: event.text,
     status: finalStatus,

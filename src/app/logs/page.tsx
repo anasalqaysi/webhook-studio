@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { CheckCircle2, RefreshCw, Send } from "lucide-react";
+import { ManualReplyModal } from "@/components/ManualReplyModal";
 import { SetupNotice } from "@/components/SetupNotice";
 import { LogStatusBadge, PlatformBadge } from "@/components/StatusBadge";
 import type {
+  AutomationRecord,
   ChannelPlatform,
   WebhookLogRecord,
   WebhookLogStatus,
@@ -26,6 +28,11 @@ export default function LogsPage() {
   const [loading, setLoading] = useState(true);
   const [unconfigured, setUnconfigured] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [automations, setAutomations] = useState<AutomationRecord[]>([]);
+  const [automationsLoading, setAutomationsLoading] = useState(false);
+  const [replyTarget, setReplyTarget] = useState<WebhookLogRecord | null>(null);
+  const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -59,9 +66,42 @@ export default function LogsPage() {
     }
   }, [statusFilter, platformFilter]);
 
+  const fetchAutomations = useCallback(async () => {
+    setAutomationsLoading(true);
+    try {
+      const res = await fetch("/api/automations", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      setAutomations(json.data ?? []);
+    } catch {
+      // Non-blocking: user can still send a custom reply
+    } finally {
+      setAutomationsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchLogs();
   }, [fetchLogs]);
+
+  useEffect(() => {
+    fetchAutomations();
+  }, [fetchAutomations]);
+
+  function handleReplied(updatedLog: WebhookLogRecord) {
+    setLogs((prev) =>
+      prev.map((item) => (item.id === updatedLog.id ? updatedLog : item))
+    );
+    if (updatedLog.status === "sent") {
+      setSuccessNotice(
+        `تم إرسال الرد بنجاح إلى ${
+          updatedLog.sender_username
+            ? `@${updatedLog.sender_username}`
+            : "المستخدم"
+        }.`
+      );
+    }
+  }
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -113,6 +153,22 @@ export default function LogsPage() {
           className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
         >
           {error}
+        </div>
+      )}
+
+      {successNotice && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{successNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessNotice(null)}
+            className="text-xs font-medium text-emerald-700 hover:underline"
+          >
+            إخفاء
+          </button>
         </div>
       )}
 
@@ -180,18 +236,19 @@ export default function LogsPage() {
                 <th className="py-3 px-4 text-start">نص التعليق</th>
                 <th className="py-3 px-4 text-start">الحالة</th>
                 <th className="py-3 px-4 text-start">ملاحظات / أخطاء API</th>
+                <th className="py-3 px-4 text-start">إجراء</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                  <td colSpan={7} className="py-10 text-center text-slate-500">
                     جاري تحميل السجلات...
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                  <td colSpan={7} className="py-10 text-center text-slate-500">
                     لا توجد سجلات مطابقة لمعايير التصفية الحالية.
                   </td>
                 </tr>
@@ -217,7 +274,14 @@ export default function LogsPage() {
                       {log.comment_text || "—"}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <LogStatusBadge status={log.status} />
+                      <div className="inline-flex items-center gap-1.5">
+                        <LogStatusBadge status={log.status} />
+                        {log.manual_reply && log.status === "sent" && (
+                          <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">
+                            يدوي
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4 max-w-sm text-xs break-words">
                       {log.error_message ? (
@@ -234,6 +298,20 @@ export default function LogsPage() {
                         <span className="text-slate-400">—</span>
                       )}
                     </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      {log.status !== "sent" && log.account_id ? (
+                        <button
+                          type="button"
+                          onClick={() => setReplyTarget(log)}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#0F2942]/25 bg-[#0F2942]/5 px-2.5 py-1.5 text-xs font-medium text-[#0F2942] hover:bg-[#0F2942] hover:text-white transition-colors"
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          <span>إرسال رد</span>
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-400">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))
               )}
@@ -241,6 +319,16 @@ export default function LogsPage() {
           </table>
         </div>
       </section>
+
+      {replyTarget && (
+        <ManualReplyModal
+          log={replyTarget}
+          automations={automations}
+          automationsLoading={automationsLoading}
+          onClose={() => setReplyTarget(null)}
+          onReplied={handleReplied}
+        />
+      )}
     </div>
   );
 }
