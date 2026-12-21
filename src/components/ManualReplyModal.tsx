@@ -1,15 +1,39 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ExternalLink,
+  Film,
+  Loader2,
   MessageSquare,
   Send,
   Sparkles,
   X,
 } from "lucide-react";
 import { ActiveBadge, PlatformBadge } from "@/components/StatusBadge";
-import type { AutomationRecord, WebhookLogRecord } from "@/types/domain";
+import type {
+  AutomationRecord,
+  LogMediaContext,
+  WebhookLogRecord,
+} from "@/types/domain";
+
+function getMediaKindLabel(media: LogMediaContext): string {
+  if (media.media_product_type === "REELS") return "ريل";
+  if (media.media_type === "VIDEO") return "فيديو";
+  if (media.media_type === "CAROUSEL_ALBUM") return "كاروسيل";
+  return "منشور";
+}
+
+function formatMediaDate(iso: string | null): string {
+  if (!iso) return "";
+  try {
+    return new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium" }).format(
+      new Date(iso)
+    );
+  } catch {
+    return "";
+  }
+}
 
 interface ManualReplyModalProps {
   log: WebhookLogRecord;
@@ -26,13 +50,33 @@ export function ManualReplyModal({
   onClose,
   onReplied,
 }: ManualReplyModalProps) {
+  const [media, setMedia] = useState<LogMediaContext | null>(null);
+  const [mediaLoading, setMediaLoading] = useState(
+    log.platform === "instagram" && Boolean(log.account_id)
+  );
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const userManuallyPickedRule = useRef(false);
+
+  const effectivePostId = media?.id ?? log.post_id ?? null;
+
   const compatibleRules = useMemo(() => {
     const byAccount = automations.filter(
       (rule) => rule.account_id === log.account_id && rule.platform === log.platform
     );
-    if (byAccount.length > 0) return byAccount;
-    return automations.filter((rule) => rule.platform === log.platform);
-  }, [automations, log.account_id, log.platform]);
+    const list =
+      byAccount.length > 0
+        ? byAccount
+        : automations.filter((rule) => rule.platform === log.platform);
+
+    if (!effectivePostId) return list;
+
+    return [...list].sort((a, b) => {
+      const aMatches = a.post_id === effectivePostId ? 1 : 0;
+      const bMatches = b.post_id === effectivePostId ? 1 : 0;
+      if (aMatches !== bMatches) return bMatches - aMatches;
+      return Number(b.is_active) - Number(a.is_active);
+    });
+  }, [automations, log.account_id, log.platform, effectivePostId]);
 
   const [mode, setMode] = useState<"automation" | "custom">("automation");
   const [selectedRuleId, setSelectedRuleId] = useState<string>("");
@@ -47,12 +91,65 @@ export function ManualReplyModal({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (compatibleRules.length > 0 && !selectedRuleId) {
+    if (log.platform !== "instagram" || !log.account_id) {
+      setMedia(null);
+      setMediaLoading(false);
+      setMediaError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setMediaLoading(true);
+    setMediaError(null);
+
+    fetch(`/api/logs/${encodeURIComponent(log.id)}/media`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((res) => res.json())
+      .then((json: { data?: LogMediaContext | null; error?: string }) => {
+        if (controller.signal.aborted) return;
+        setMedia(json.data ?? null);
+        if (!json.data && json.error) {
+          setMediaError(json.error);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setMedia(null);
+        setMediaError(
+          err instanceof Error ? err.message : "تعذر جلب بيانات الفيديو."
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setMediaLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [log.id, log.platform, log.account_id]);
+
+  useEffect(() => {
+    if (compatibleRules.length === 0) return;
+
+    const matchingRule = effectivePostId
+      ? compatibleRules.find(
+          (r) => r.post_id === effectivePostId && r.is_active
+        ) ?? compatibleRules.find((r) => r.post_id === effectivePostId)
+      : null;
+
+    if (matchingRule && !userManuallyPickedRule.current) {
+      setSelectedRuleId(matchingRule.id);
+      return;
+    }
+
+    if (!selectedRuleId) {
       const preferred =
         compatibleRules.find((r) => r.is_active) ?? compatibleRules[0];
       setSelectedRuleId(preferred.id);
     }
-  }, [compatibleRules, selectedRuleId]);
+  }, [compatibleRules, effectivePostId, selectedRuleId]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -163,7 +260,7 @@ export function ManualReplyModal({
         </div>
 
         {/* Comment Context */}
-        <div className="border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+        <div className="border-b border-slate-200 bg-slate-50 px-5 py-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <PlatformBadge platform={log.platform} />
             <span className="font-mono font-medium text-slate-800">
@@ -176,9 +273,74 @@ export function ManualReplyModal({
               {log.event_id}
             </span>
           </div>
-          <p className="mt-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800">
+
+          <p className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800">
             {log.comment_text || "—"}
           </p>
+
+          {/* Video / Post Context */}
+          {log.platform === "instagram" && log.account_id && (
+            <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+              {mediaLoading ? (
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+                  <span>جاري تحديد الفيديو المرتبط بالتعليق...</span>
+                </div>
+              ) : media ? (
+                <div className="flex items-start gap-3">
+                  {media.thumbnail_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={media.thumbnail_url}
+                      alt={media.caption || "صورة الفيديو"}
+                      className="h-14 w-11 shrink-0 rounded-md border border-slate-200 object-cover bg-slate-100"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-11 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-500">
+                      <Film className="h-4 w-4" />
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="inline-flex items-center gap-1 rounded bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700">
+                        <Film className="h-3 w-3" />
+                        {getMediaKindLabel(media)}
+                      </span>
+                      {media.timestamp && (
+                        <span className="text-slate-400">
+                          {formatMediaDate(media.timestamp)}
+                        </span>
+                      )}
+                      {media.permalink && (
+                        <a
+                          href={media.permalink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ms-auto inline-flex items-center gap-1 font-medium text-[#0F2942] hover:underline"
+                        >
+                          <span>فتح الفيديو</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-700 line-clamp-2">
+                      {media.caption || `فيديو بدون وصف (${media.id})`}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <Film className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <span>
+                    {effectivePostId
+                      ? `معرف الفيديو: ${effectivePostId}`
+                      : mediaError || "تعذر تحديد الفيديو المرتبط بهذا التعليق."}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Mode Switcher */}
@@ -250,13 +412,18 @@ export function ManualReplyModal({
                 <div className="space-y-2.5">
                   {compatibleRules.map((rule) => {
                     const isSelected = rule.id === selectedRuleId;
+                    const matchesThisPost = Boolean(
+                      effectivePostId && rule.post_id === effectivePostId
+                    );
                     return (
                       <label
                         key={rule.id}
                         className={`block cursor-pointer rounded-lg border p-3.5 transition-colors ${
                           isSelected
                             ? "border-[#0F2942] bg-slate-50/90 ring-1 ring-[#0F2942]"
-                            : "border-slate-200 bg-white hover:border-slate-300"
+                            : matchesThisPost
+                              ? "border-emerald-300 bg-emerald-50/40 hover:border-emerald-400"
+                              : "border-slate-200 bg-white hover:border-slate-300"
                         }`}
                       >
                         <div className="flex items-start gap-2.5">
@@ -265,7 +432,10 @@ export function ManualReplyModal({
                             name="automation-rule"
                             value={rule.id}
                             checked={isSelected}
-                            onChange={() => setSelectedRuleId(rule.id)}
+                            onChange={() => {
+                              userManuallyPickedRule.current = true;
+                              setSelectedRuleId(rule.id);
+                            }}
                             className="mt-1 h-4 w-4 accent-[#0F2942]"
                           />
                           <div className="min-w-0 flex-1 space-y-1.5">
@@ -274,6 +444,11 @@ export function ManualReplyModal({
                                 {rule.trigger_keyword}
                               </span>
                               <ActiveBadge active={rule.is_active} />
+                              {matchesThisPost && (
+                                <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                                  مرتبط بهذا الفيديو
+                                </span>
+                              )}
                               {rule.dm_button_text && rule.dm_button_url && (
                                 <span className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800">
                                   <ExternalLink className="h-3 w-3" />

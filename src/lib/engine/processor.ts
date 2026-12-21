@@ -65,6 +65,7 @@ async function writeLogEntry(params: {
   platform: ChannelPlatform;
   accountId: string | null;
   automationId: string | null;
+  postId?: string | null;
   senderId?: string | null;
   senderUsername: string | null;
   commentText: string | null;
@@ -81,6 +82,7 @@ async function writeLogEntry(params: {
       platform: params.platform,
       account_id: params.accountId,
       automation_id: params.automationId,
+      post_id: params.postId ?? null,
       sender_id: params.senderId ?? null,
       sender_username: params.senderUsername,
       comment_text: params.commentText,
@@ -124,6 +126,7 @@ async function processSingleEvent(
       platform: event.platform,
       accountId: null,
       automationId: null,
+      postId: event.postId,
       senderUsername: event.senderUsername,
       commentText: event.text,
       status: "ignored",
@@ -147,6 +150,7 @@ async function processSingleEvent(
       platform: event.platform,
       accountId: null,
       automationId: null,
+      postId: event.postId,
       senderUsername: event.senderUsername,
       commentText: event.text,
       status: "ignored",
@@ -197,6 +201,7 @@ async function processSingleEvent(
       platform: event.platform,
       accountId: account.id,
       automationId: null,
+      postId: event.postId,
       senderId: event.senderId,
       senderUsername: event.senderUsername,
       commentText: event.text,
@@ -223,6 +228,7 @@ async function processSingleEvent(
     platform: event.platform,
     accountId: account.id,
     automationId: matchedRule.id,
+    postId: event.postId,
     senderId: event.senderId,
     senderUsername: event.senderUsername,
     commentText: event.text,

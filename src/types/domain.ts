@@ -56,6 +56,7 @@ export interface WebhookLogRecord {
   platform: ChannelPlatform;
   account_id: string | null;
   automation_id: string | null;
+  post_id?: string | null;
   sender_id?: string | null;
   sender_username: string | null;
   comment_text: string | null;
@@ -64,6 +65,16 @@ export interface WebhookLogRecord {
   manual_reply?: boolean;
   replied_at?: string | null;
   created_at: string;
+}
+
+export interface LogMediaContext {
+  id: string;
+  caption: string;
+  media_type: string;
+  media_product_type: string | null;
+  timestamp: string | null;
+  permalink: string | null;
+  thumbnail_url: string | null;
 }
 
 export interface OverviewStats {
