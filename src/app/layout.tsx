@@ -18,9 +18,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "لوحة الردود التلقائية والويب هوك",
+  title: "Anas Company OS — مقر الشركة الافتراضية",
   description:
-    "إدارة الردود التلقائية وويب هوك إنستقرام والقنوات المتعددة بمعمارية Adapter Pattern.",
+    "نظام الشركة الافتراضية الموحد: المكتب التفاعلي، الموظفون الذكيون، راصد الأفكار، علاقات العملاء، المدونة، والأتمتة.",
 };
 
 export default function RootLayout({
