@@ -29,7 +29,17 @@ interface GraphMediaPayload {
 
 interface GraphCommentPayload {
   id?: string;
-  media?: GraphMediaPayload;
+  media?: {
+    id?: string;
+  };
+  error?: {
+    message?: string;
+    code?: number;
+  };
+}
+
+interface GraphListResponse<T> {
+  data?: T[];
   error?: {
     message?: string;
     code?: number;
@@ -71,7 +81,7 @@ async function fetchMediaById(
   graphBaseUrl: string,
   accessToken: string,
   mediaId: string
-): Promise<{ media: LogMediaContext | null; error?: string }> {
+): Promise<LogMediaContext | null> {
   const params = new URLSearchParams({ fields: MEDIA_FIELDS });
   const res = await fetch(
     `${graphBaseUrl}/${encodeURIComponent(mediaId)}?${params.toString()}`,
@@ -82,15 +92,74 @@ async function fetchMediaById(
     }
   );
 
+  if (!res.ok) return null;
   const json = (await res.json().catch(() => ({}))) as GraphMediaPayload;
-  if (!res.ok) {
-    return {
-      media: null,
-      error: json.error?.message || `HTTP ${res.status}`,
-    };
-  }
+  return normalizeMedia(json);
+}
 
-  return { media: normalizeMedia(json) };
+/**
+ * Fallback for legacy logs without `post_id`:
+ * Lists recent account media and checks their comments in parallel for `commentId`.
+ */
+async function findMediaByScanningRecentComments(
+  account: AccountRecord,
+  graphBaseUrl: string,
+  commentId: string
+): Promise<LogMediaContext | null> {
+  const mediaEndpoint = account.access_token.startsWith("IG")
+    ? `${graphBaseUrl}/me/media`
+    : `${graphBaseUrl}/${encodeURIComponent(account.platform_account_id)}/media`;
+
+  const mediaParams = new URLSearchParams({
+    fields: MEDIA_FIELDS,
+    limit: "15",
+  });
+
+  const mediaRes = await fetch(`${mediaEndpoint}?${mediaParams.toString()}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${account.access_token}` },
+    cache: "no-store",
+  });
+
+  if (!mediaRes.ok) return null;
+  const mediaJson = (await mediaRes
+    .json()
+    .catch(() => ({}))) as GraphListResponse<GraphMediaPayload>;
+
+  const recentMedia = (mediaJson.data ?? [])
+    .map(normalizeMedia)
+    .filter((m): m is LogMediaContext => m !== null);
+
+  if (recentMedia.length === 0) return null;
+
+  const matches = await Promise.all(
+    recentMedia.map(async (item) => {
+      try {
+        const cParams = new URLSearchParams({
+          fields: "id",
+          limit: "100",
+        });
+        const cRes = await fetch(
+          `${graphBaseUrl}/${encodeURIComponent(item.id)}/comments?${cParams.toString()}`,
+          {
+            method: "GET",
+            headers: { Authorization: `Bearer ${account.access_token}` },
+            cache: "no-store",
+          }
+        );
+        if (!cRes.ok) return null;
+        const cJson = (await cRes
+          .json()
+          .catch(() => ({}))) as GraphListResponse<{ id?: string }>;
+        const found = (cJson.data ?? []).some((c) => c.id === commentId);
+        return found ? item : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  return matches.find((m) => m !== null) ?? null;
 }
 
 export async function GET(
@@ -142,9 +211,9 @@ export async function GET(
 
     const graphBaseUrl = getGraphBaseUrl(account.access_token);
 
-    // 1. If post_id is already stored on the log, fetch media details directly
+    // 1. Fast path: if post_id is already stored on the log, fetch media details directly
     if (log.post_id) {
-      const { media } = await fetchMediaById(
+      const media = await fetchMediaById(
         graphBaseUrl,
         account.access_token,
         log.post_id
@@ -154,10 +223,8 @@ export async function GET(
       }
     }
 
-    // 2. Fallback for older logs without post_id: resolve via Instagram Comment object
-    const commentParams = new URLSearchParams({
-      fields: `id,media{${MEDIA_FIELDS}}`,
-    });
+    // 2. Try direct comment -> media.id lookup (without nested field expansion)
+    const commentParams = new URLSearchParams({ fields: "id,media" });
     const commentRes = await fetch(
       `${graphBaseUrl}/${encodeURIComponent(log.event_id)}?${commentParams.toString()}`,
       {
@@ -167,40 +234,41 @@ export async function GET(
       }
     );
 
-    const commentJson = (await commentRes
-      .json()
-      .catch(() => ({}))) as GraphCommentPayload;
+    if (commentRes.ok) {
+      const commentJson = (await commentRes
+        .json()
+        .catch(() => ({}))) as GraphCommentPayload;
 
-    if (!commentRes.ok || !commentJson.media?.id) {
-      return NextResponse.json({
-        data: null,
-        error:
-          commentJson.error?.message ||
-          "تعذر تحديد المنشور أو الفيديو المرتبط بهذا التعليق.",
-      });
+      if (commentJson.media?.id) {
+        await logRef.update({ post_id: commentJson.media.id }).catch(() => {});
+        const media = await fetchMediaById(
+          graphBaseUrl,
+          account.access_token,
+          commentJson.media.id
+        );
+        if (media) {
+          return NextResponse.json({ data: media });
+        }
+      }
     }
 
-    // Backfill post_id on the log document so future opens are faster
-    if (!log.post_id) {
-      await logRef.update({ post_id: commentJson.media.id }).catch(() => {
-        // Non-critical backfill
-      });
-    }
-
-    // If nested media already has caption/permalink/media_type, return directly
-    const nested = normalizeMedia(commentJson.media);
-    if (nested && (nested.caption || nested.permalink || nested.thumbnail_url)) {
-      return NextResponse.json({ data: nested });
-    }
-
-    // Otherwise fetch full media fields by media.id
-    const { media } = await fetchMediaById(
+    // 3. Fallback for legacy logs: scan recent account media comments in parallel
+    const scannedMedia = await findMediaByScanningRecentComments(
+      account,
       graphBaseUrl,
-      account.access_token,
-      commentJson.media.id
+      log.event_id
     );
 
-    return NextResponse.json({ data: media ?? nested });
+    if (scannedMedia) {
+      await logRef.update({ post_id: scannedMedia.id }).catch(() => {});
+      return NextResponse.json({ data: scannedMedia });
+    }
+
+    return NextResponse.json({
+      data: null,
+      error:
+        "لم نتمكن من تحديد الفيديو لهذا التعليق القديم (قد يكون محذوفاً أو على فيديو أقدم). التعليقات الجديدة ستعرض الفيديو مباشرة.",
+    });
   } catch (error) {
     return NextResponse.json(
       {
