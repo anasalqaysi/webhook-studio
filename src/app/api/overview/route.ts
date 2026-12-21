@@ -59,7 +59,7 @@ export async function GET() {
       db
         .collection(COLLECTIONS.WEBHOOK_LOGS)
         .orderBy("created_at", "desc")
-        .limit(8)
+        .limit(25)
         .get(),
     ]);
 
@@ -70,10 +70,15 @@ export async function GET() {
     const successRate =
       attempted > 0 ? Math.round((totalSent / attempted) * 1000) / 10 : 0;
 
-    const recentLogs: WebhookLogRecord[] = recentLogsSnap.docs.map((doc) => ({
-      id: doc.id,
-      ...(doc.data() as Omit<WebhookLogRecord, "id">),
-    }));
+    const recentLogs: WebhookLogRecord[] = recentLogsSnap.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...(doc.data() as Omit<WebhookLogRecord, "id">),
+      }))
+      .filter(
+        (log) => log.error_message !== "تم تجاهل تعليق صادر من نفس الحساب."
+      )
+      .slice(0, 8);
 
     const payload: OverviewStats = {
       total_sent: totalSent,

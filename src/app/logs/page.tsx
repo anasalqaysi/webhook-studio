@@ -19,10 +19,17 @@ function formatDateTime(iso: string): string {
   }).format(new Date(iso));
 }
 
+const SELF_COMMENT_REASON = "تم تجاهل تعليق صادر من نفس الحساب.";
+
+function isSelfCommentLog(log: WebhookLogRecord): boolean {
+  return log.error_message === SELF_COMMENT_REASON;
+}
+
 export default function LogsPage() {
   const [logs, setLogs] = useState<WebhookLogRecord[]>([]);
   const [statusFilter, setStatusFilter] = useState<WebhookLogStatus | "">("");
   const [platformFilter, setPlatformFilter] = useState<ChannelPlatform | "">("");
+  const [hideSelfComments, setHideSelfComments] = useState(true);
   const [autoRefresh, setAutoRefresh] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -106,8 +113,18 @@ export default function LogsPage() {
   useEffect(() => {
     if (!autoRefresh) return;
     const id = window.setInterval(fetchLogs, 10000);
-    return () => window.clearInterval(id);
+    const visibleLogs = hideSelfComments
+    ? logs.filter((log) => !isSelfCommentLog(log))
+    : logs;
+  const hiddenSelfCount = logs.length - visibleLogs.length;
+
+  return () => window.clearInterval(id);
   }, [autoRefresh, fetchLogs]);
+
+  const visibleLogs = hideSelfComments
+    ? logs.filter((log) => !isSelfCommentLog(log))
+    : logs;
+  const hiddenSelfCount = logs.length - visibleLogs.length;
 
   return (
     <div className="space-y-6">
@@ -219,8 +236,21 @@ export default function LogsPage() {
           </select>
         </div>
 
+        <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={hideSelfComments}
+            onChange={(e) => setHideSelfComments(e.target.checked)}
+            className="h-3.5 w-3.5 accent-[#0F2942]"
+          />
+          <span>
+            إخفاء ردودي التلقائية
+            {hiddenSelfCount > 0 ? ` (${hiddenSelfCount})` : ""}
+          </span>
+        </label>
+
         <span className="ms-auto text-xs text-slate-500">
-          عدد السجلات المعروضة: {logs.length}
+          عدد السجلات المعروضة: {visibleLogs.length}
         </span>
       </div>
 
@@ -246,14 +276,14 @@ export default function LogsPage() {
                     جاري تحميل السجلات...
                   </td>
                 </tr>
-              ) : logs.length === 0 ? (
+              ) : visibleLogs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-slate-500">
                     لا توجد سجلات مطابقة لمعايير التصفية الحالية.
                   </td>
                 </tr>
               ) : (
-                logs.map((log) => (
+                visibleLogs.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50/70 align-top">
                     <td className="py-3 px-4 whitespace-nowrap text-xs text-slate-500">
                       <div>{formatDateTime(log.created_at)}</div>
@@ -270,8 +300,13 @@ export default function LogsPage() {
                     <td className="py-3 px-4 whitespace-nowrap font-mono text-xs text-slate-800">
                       {log.sender_username ? `@${log.sender_username}` : "—"}
                     </td>
-                    <td className="py-3 px-4 max-w-xs text-slate-800 break-words">
-                      {log.comment_text || "—"}
+                    <td className="py-3 px-4 min-w-[220px] max-w-md text-slate-800">
+                      <p
+                        title={log.comment_text || undefined}
+                        className="line-clamp-2 break-words leading-relaxed"
+                      >
+                        {log.comment_text || "—"}
+                      </p>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
@@ -283,17 +318,18 @@ export default function LogsPage() {
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-4 max-w-sm text-xs break-words">
+                    <td className="py-3 px-4 min-w-[180px] max-w-xs text-xs">
                       {log.error_message ? (
-                        <span
-                          className={
+                        <p
+                          title={log.error_message}
+                          className={`line-clamp-2 break-words leading-relaxed ${
                             log.status === "failed"
                               ? "text-rose-700 font-medium"
                               : "text-slate-500"
-                          }
+                          }`}
                         >
                           {log.error_message}
-                        </span>
+                        </p>
                       ) : (
                         <span className="text-slate-400">—</span>
                       )}

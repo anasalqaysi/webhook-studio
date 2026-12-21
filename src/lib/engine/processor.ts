@@ -119,19 +119,8 @@ async function processSingleEvent(
     };
   }
 
-  // 2. Ignore self-authored comments to avoid infinite reply loops
+  // 2. Ignore self-authored comments silently to avoid infinite reply loops and noisy logs
   if (event.senderId && event.senderId === event.platformAccountId) {
-    await writeLogEntry({
-      eventId: event.eventId,
-      platform: event.platform,
-      accountId: null,
-      automationId: null,
-      postId: event.postId,
-      senderUsername: event.senderUsername,
-      commentText: event.text,
-      status: "ignored",
-      errorMessage: "تم تجاهل تعليق صادر من نفس الحساب.",
-    });
     return { eventId: event.eventId, status: "ignored", reason: "self_comment" };
   }
 
