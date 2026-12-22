@@ -3,10 +3,17 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Check,
+  CheckCircle2,
   Copy,
+  Download,
+  FileText,
   Loader2,
+  Play,
   Plus,
+  RotateCcw,
+  Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { COMPANY_EMPLOYEES, getEmployeeById } from "@/lib/company/employees";
 import type {
@@ -36,6 +43,14 @@ export default function TasksPage() {
   const [filterEmp, setFilterEmp] = useState<string>("all");
   const [showForm, setShowForm] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [executingIds, setExecutingIds] = useState<Set<string>>(new Set());
+  const [runningAll, setRunningAll] = useState(false);
+  const [execError, setExecError] = useState<string | null>(null);
+
+  // Deliverable viewer modal
+  const [viewingTask, setViewingTask] = useState<CompanyTask | null>(null);
+  const [revisionNote, setRevisionNote] = useState("");
+  const [copiedDeliverable, setCopiedDeliverable] = useState(false);
 
   // New task form
   const [title, setTitle] = useState("");
@@ -82,6 +97,9 @@ export default function TasksPage() {
 
   const updateStatus = async (id: string, status: TaskStatus) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status } : t)));
+    if (viewingTask?.id === id) {
+      setViewingTask((prev) => (prev ? { ...prev, status } : null));
+    }
     await fetch(`/api/company/tasks/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -89,9 +107,60 @@ export default function TasksPage() {
     });
   };
 
+  const executeTask = async (taskId: string, note?: string) => {
+    setExecError(null);
+    setExecutingIds((prev) => new Set(prev).add(taskId));
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, status: "in_progress" } : t))
+    );
+
+    try {
+      const res = await fetch(`/api/company/tasks/${taskId}/execute`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(note ? { revisionNote: note } : {}),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setExecError(data.error || "فشل تنفيذ المهمة");
+        await loadTasks();
+        return null;
+      }
+      const updated = data.task as CompanyTask;
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
+      if (viewingTask?.id === taskId) {
+        setViewingTask(updated);
+      }
+      return updated;
+    } catch {
+      setExecError("تعذر الاتصال بالخادم أثناء تنفيذ المهمة");
+      await loadTasks();
+      return null;
+    } finally {
+      setExecutingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(taskId);
+        return next;
+      });
+    }
+  };
+
+  const runAllAssigned = async () => {
+    const assigned = filteredTasks.filter((t) => t.status === "assigned");
+    if (assigned.length === 0 || runningAll) return;
+    setRunningAll(true);
+    setExecError(null);
+    try {
+      await Promise.all(assigned.map((t) => executeTask(t.id)));
+    } finally {
+      setRunningAll(false);
+    }
+  };
+
   const deleteTask = async (id: string) => {
     if (!confirm("هل تريد حذف هذه المهمة؟")) return;
     setTasks((prev) => prev.filter((t) => t.id !== id));
+    if (viewingTask?.id === id) setViewingTask(null);
     await fetch(`/api/company/tasks/${id}`, { method: "DELETE" });
   };
 
@@ -109,10 +178,25 @@ export default function TasksPage() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const downloadDeliverable = (task: CompanyTask) => {
+    if (!task.deliverable) return;
+    const blob = new Blob([`# ${task.title}\n\n${task.deliverable}`], {
+      type: "text/markdown;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${task.title.replace(/[^\w\u0600-\u06FF-]+/g, "-")}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const filteredTasks =
     filterEmp === "all"
       ? tasks
       : tasks.filter((t) => t.assigneeId === filterEmp);
+
+  const assignedCount = filteredTasks.filter((t) => t.status === "assigned").length;
 
   return (
     <div className="space-y-6">
@@ -120,10 +204,10 @@ export default function TasksPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">لوحة المهام (Kanban)</h1>
           <p className="mt-1 text-sm text-slate-600">
-            تنظيم مهام الموظفين وتتبع مراحلها، مع إمكانية نسخ أي مهمة ثقيلة للتنفيذ المباشر في Antigravity.
+            اضغط «نفّذ الآن» ليقوم الموظف بإنجاز المهمة فعلياً ورفعها للمراجعة، أو انسخها لـ Antigravity للمهام البرمجية الثقيلة.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={filterEmp}
             onChange={(e) => setFilterEmp(e.target.value)}
@@ -136,6 +220,23 @@ export default function TasksPage() {
               </option>
             ))}
           </select>
+
+          {assignedCount > 0 && (
+            <button
+              type="button"
+              onClick={runAllAssigned}
+              disabled={runningAll}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {runningAll ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              تشغيل المهام المسندة ({assignedCount})
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
@@ -146,6 +247,19 @@ export default function TasksPage() {
           </button>
         </div>
       </div>
+
+      {execError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 flex items-center justify-between">
+          <span>{execError}</span>
+          <button
+            type="button"
+            onClick={() => setExecError(null)}
+            className="text-rose-500 hover:text-rose-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {showForm && (
         <form
@@ -242,10 +356,11 @@ export default function TasksPage() {
                   colTasks.map((task) => {
                     const emp = getEmployeeById(task.assigneeId);
                     const prio = PRIORITY_BADGE[task.priority];
+                    const isRunning = executingIds.has(task.id);
                     return (
                       <div
                         key={task.id}
-                        className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 shadow-2xs"
+                        className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5 shadow-2xs"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <span
@@ -286,6 +401,52 @@ export default function TasksPage() {
                           </p>
                         )}
 
+                        {/* Action buttons: Execute or View Deliverable */}
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          {(task.status === "assigned" ||
+                            task.status === "needs_revision") && (
+                            <button
+                              type="button"
+                              disabled={isRunning}
+                              onClick={() => executeTask(task.id)}
+                              className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                            >
+                              {isRunning ? (
+                                <>
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  {emp?.name} ينفّذ الآن...
+                                </>
+                              ) : (
+                                <>
+                                  <Play className="h-3 w-3" />
+                                  نفّذ المهمة الآن ({emp?.name})
+                                </>
+                              )}
+                            </button>
+                          )}
+
+                          {isRunning && task.status === "in_progress" && (
+                            <div className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-sky-50 border border-sky-200 px-2.5 py-1.5 text-[11px] font-medium text-sky-800">
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                              {emp?.name} يعمل على المهمة...
+                            </div>
+                          )}
+
+                          {task.deliverable && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setViewingTask(task);
+                                setRevisionNote("");
+                              }}
+                              className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0F2942]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#0F2942] hover:bg-[#0F2942]/15"
+                            >
+                              <FileText className="h-3.5 w-3.5" />
+                              عرض المخرج النهائي
+                            </button>
+                          )}
+                        </div>
+
                         <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                           <span className="text-[11px] font-medium text-slate-600 truncate">
                             {emp?.name ?? task.assigneeId}
@@ -311,6 +472,109 @@ export default function TasksPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Deliverable Viewer Modal */}
+      {viewingTask && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 truncate">
+                  {viewingTask.title}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  تم التنفيذ بواسطة:{" "}
+                  <strong>
+                    {getEmployeeById(viewingTask.assigneeId)?.name ??
+                      viewingTask.assigneeId}
+                  </strong>
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!viewingTask.deliverable) return;
+                    navigator.clipboard.writeText(viewingTask.deliverable);
+                    setCopiedDeliverable(true);
+                    setTimeout(() => setCopiedDeliverable(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  {copiedDeliverable ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  نسخ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadDeliverable(viewingTask)}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  تحميل .md
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingTask(null)}
+                  className="p-1.5 rounded-md text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed bg-white">
+              {viewingTask.deliverable}
+            </div>
+
+            <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-3">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={revisionNote}
+                  onChange={(e) => setRevisionNote(e.target.value)}
+                  placeholder="ملاحظة تعديل (اختياري) لإعادة التنفيذ من نفس الموظف..."
+                  className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={executingIds.has(viewingTask.id) || !revisionNote.trim()}
+                  onClick={async () => {
+                    const note = revisionNote.trim();
+                    if (!note) return;
+                    setRevisionNote("");
+                    await executeTask(viewingTask.id, note);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                >
+                  {executingIds.has(viewingTask.id) ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  )}
+                  اطلب تعديلاً ونفّذ
+                </button>
+                {viewingTask.status !== "completed" && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await updateStatus(viewingTask.id, "completed");
+                      setViewingTask(null);
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    اعتماد وإكمال
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>
