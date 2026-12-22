@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Eye,
   FileText,
   Loader2,
   Play,
@@ -46,6 +47,14 @@ export default function TasksPage() {
   const [executingIds, setExecutingIds] = useState<Set<string>>(new Set());
   const [runningAll, setRunningAll] = useState(false);
   const [execError, setExecError] = useState<string | null>(null);
+
+  // Pre-execution brief preview/edit modal
+  const [inspectingTask, setInspectingTask] = useState<CompanyTask | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editAssignee, setEditAssignee] = useState<EmployeeId>("yunus");
+  const [editPriority, setEditPriority] = useState<TaskPriority>("normal");
+  const [savingBrief, setSavingBrief] = useState(false);
 
   // Deliverable viewer modal
   const [viewingTask, setViewingTask] = useState<CompanyTask | null>(null);
@@ -154,6 +163,44 @@ export default function TasksPage() {
       await Promise.all(assigned.map((t) => executeTask(t.id)));
     } finally {
       setRunningAll(false);
+    }
+  };
+
+  const openBriefInspector = (task: CompanyTask) => {
+    setInspectingTask(task);
+    setEditTitle(task.title);
+    setEditDesc(task.description || "");
+    setEditAssignee(task.assigneeId);
+    setEditPriority(task.priority);
+  };
+
+  const saveBriefChanges = async (runAfterSave: boolean) => {
+    if (!inspectingTask || !editTitle.trim() || savingBrief) return;
+    setSavingBrief(true);
+    try {
+      const updates = {
+        title: editTitle.trim(),
+        description: editDesc.trim(),
+        assigneeId: editAssignee,
+        priority: editPriority,
+      };
+      const res = await fetch(`/api/company/tasks/${inspectingTask.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updates),
+      });
+      if (res.ok) {
+        const taskId = inspectingTask.id;
+        setTasks((prev) =>
+          prev.map((t) => (t.id === taskId ? { ...t, ...updates } : t))
+        );
+        setInspectingTask(null);
+        if (runAfterSave) {
+          await executeTask(taskId);
+        }
+      }
+    } finally {
+      setSavingBrief(false);
     }
   };
 
@@ -401,8 +448,17 @@ export default function TasksPage() {
                           </p>
                         )}
 
-                        {/* Action buttons: Execute or View Deliverable */}
+                        {/* Action buttons: Inspect Brief, Execute, or View Deliverable */}
                         <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => openBriefInspector(task)}
+                            className="w-full inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            <Eye className="h-3.5 w-3.5 text-slate-500" />
+                            معاينة وتعديل الأمر قبل التنفيذ
+                          </button>
+
                           {(task.status === "assigned" ||
                             task.status === "needs_revision") && (
                             <button
@@ -472,6 +528,123 @@ export default function TasksPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Pre-Execution Task Brief Inspector & Editor Modal */}
+      {inspectingTask && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-xl">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  معاينة وتعديل أمر المهمة قبل التنفيذ
+                </h3>
+                <p className="text-xs text-slate-500">
+                  راجع التعليمات التي سيتلقاها الموظف وعدّلها كما تريد قبل بدء التنفيذ.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectingTask(null)}
+                className="p-1.5 rounded-md text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  عنوان المهمة
+                </label>
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    الموظف المسؤول
+                  </label>
+                  <select
+                    value={editAssignee}
+                    onChange={(e) =>
+                      setEditAssignee(e.target.value as EmployeeId)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                  >
+                    {COMPANY_EMPLOYEES.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.name} — {emp.role}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    الأولوية
+                  </label>
+                  <select
+                    value={editPriority}
+                    onChange={(e) =>
+                      setEditPriority(e.target.value as TaskPriority)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="normal">عادية</option>
+                    <option value="high">عالية</option>
+                    <option value="urgent">عاجلة</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  أمر وتفاصيل المهمة (ما سيقرأه الموظف عند التنفيذ)
+                </label>
+                <textarea
+                  value={editDesc}
+                  onChange={(e) => setEditDesc(e.target.value)}
+                  rows={6}
+                  placeholder="أضف هنا أي تفاصيل أو شروط أو حساب مستهدف أو أسلوب محدد تريد من الموظف الالتزام به..."
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm leading-relaxed"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setInspectingTask(null)}
+                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={savingBrief || !editTitle.trim()}
+                onClick={() => saveBriefChanges(false)}
+                className="rounded-lg border border-[#0F2942]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F2942] hover:bg-slate-100 disabled:opacity-50"
+              >
+                {savingBrief ? "جاري الحفظ..." : "حفظ التعديلات فقط"}
+              </button>
+              <button
+                type="button"
+                disabled={savingBrief || !editTitle.trim()}
+                onClick={() => saveBriefChanges(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                <Play className="h-3.5 w-3.5" />
+                حفظ وتنفيذ المهمة الآن
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
