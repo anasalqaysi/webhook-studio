@@ -93,6 +93,8 @@ export const COLLECTIONS = {
   COMPANY_KNOWLEDGE: "company_knowledge",
   COMPANY_IDEAS: "company_ideas",
   COMPANY_CLIENTS: "company_clients",
+  COMPANY_APPROVALS: "company_approvals",
+  COMPANY_AUDIO: "company_audio",
 } as const;
 
 /**

@@ -128,3 +128,56 @@ export interface CrmClient {
   createdAt: string;
   updatedAt: string;
 }
+
+export type ApprovalItemType =
+  | "video_script"
+  | "competitor_report"
+  | "skill_install"
+  | "site_review"
+  | "custom_request";
+
+export type ApprovalStatus =
+  | "pending_approval"
+  | "approved"
+  | "in_progress"
+  | "completed"
+  | "needs_revision"
+  | "rejected";
+
+export type ExecutionMode =
+  | "cloud_elevenlabs"
+  | "local_antigravity"
+  | "manual";
+
+export interface ApprovalMetadata {
+  competitorUrl?: string;
+  skillSourceUrl?: string;
+  skillTargetName?: string;
+  previewUrl?: string;
+  repoPath?: string;
+  securitySummary?: string;
+  uxSummary?: string;
+  outputPath?: string;
+  hasAudio?: boolean;
+  audioGeneratedAt?: string;
+  audioCharCount?: number;
+  audioChunkCount?: number;
+  voiceId?: string;
+}
+
+export interface ApprovalItem {
+  id: string;
+  type: ApprovalItemType;
+  title: string;
+  summary: string;
+  brand?: BrandChannel;
+  createdBy: EmployeeId | "antigravity" | "owner";
+  status: ApprovalStatus;
+  executionMode: ExecutionMode;
+  content: string;
+  voiceScript?: string;
+  ownerNotes?: string;
+  metadata?: ApprovalMetadata;
+  createdAt: string;
+  updatedAt: string;
+}

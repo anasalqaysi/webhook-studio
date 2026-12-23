@@ -7,6 +7,7 @@ import {
   BarChart3,
   BookOpen,
   Building2,
+  CheckCircle2,
   FileText,
   GraduationCap,
   KanbanSquare,
@@ -28,6 +29,7 @@ interface NavItem {
 }
 
 const COMPANY_NAV_ITEMS: NavItem[] = [
+  { href: "/approvals", label: "بوابة الاعتماد والطابور", icon: CheckCircle2 },
   { href: "/office", label: "المكتب الافتراضي", icon: Building2 },
   { href: "/tasks", label: "لوحة المهام", icon: KanbanSquare },
   { href: "/ideas", label: "راصد الأفكار", icon: Lightbulb },
