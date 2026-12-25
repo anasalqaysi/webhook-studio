@@ -6,6 +6,8 @@
 }
 
 :root {
+  --font-ibm-arabic: "IBM Plex Sans Arabic";
+  --font-jetbrains-mono: "JetBrains Mono";
   --bg-canvas: #f8fafc;
   --bg-surface: #ffffff;
   --border-subtle: #e2e8f0;
