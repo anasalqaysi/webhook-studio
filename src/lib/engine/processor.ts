@@ -5,6 +5,7 @@ import {
   getFirestoreAdmin,
   toSafeDocId,
 } from "@/lib/firebase/admin";
+import { syncScheduledInstagramDraftsForAccount } from "@/lib/engine/sync-scheduled";
 import type {
   AccountRecord,
   AutomationRecord,
@@ -159,19 +160,38 @@ async function processSingleEvent(
   };
 
   // 4. Fetch active automation rules for this account & platform
-  const rulesSnap = await db
-    .collection(COLLECTIONS.AUTOMATIONS)
-    .where("account_id", "==", account.id)
-    .where("platform", "==", event.platform)
-    .where("is_active", "==", true)
-    .get();
+  const fetchActiveRules = async (): Promise<AutomationRecord[]> => {
+    const rulesSnap = await db
+      .collection(COLLECTIONS.AUTOMATIONS)
+      .where("account_id", "==", account.id)
+      .where("platform", "==", event.platform)
+      .where("is_active", "==", true)
+      .get();
 
-  const rules: AutomationRecord[] = rulesSnap.docs
-    .map((doc) => ({
-      id: doc.id,
-      ...(doc.data() as Omit<AutomationRecord, "id">),
-    }))
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return rulesSnap.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...(doc.data() as Omit<AutomationRecord, "id">),
+      }))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  };
+
+  let rules = await fetchActiveRules();
+
+  // 4.5 Zero-delay auto-bind for newly published scheduled Reels:
+  // If an Instagram comment arrives on a post that has no post-specific active rule yet,
+  // check unbound drafts via strict `كلمة «...»` caption match and activate + unhide blog guide immediately.
+  if (event.platform === "instagram" && event.postId) {
+    const hasPostRule = rules.some((r) => r.post_id === event.postId);
+    if (!hasPostRule) {
+      const syncRes = await syncScheduledInstagramDraftsForAccount(account, {
+        targetPostId: event.postId,
+      });
+      if (syncRes.activated.length > 0) {
+        rules = await fetchActiveRules();
+      }
+    }
+  }
 
   // 5. Prioritize post-specific rules over global rules (post_id === null)
   const postSpecificRules = rules.filter(
