@@ -5,14 +5,8 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BarChart3,
-  BookOpen,
-  Building2,
-  CheckCircle2,
   FileText,
-  GraduationCap,
-  KanbanSquare,
   LayoutDashboard,
-  Lightbulb,
   Link2,
   Menu,
   SlidersHorizontal,
@@ -28,23 +22,15 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-const COMPANY_NAV_ITEMS: NavItem[] = [
-  { href: "/approvals", label: "بوابة الاعتماد والطابور", icon: CheckCircle2 },
-  { href: "/office", label: "المكتب الافتراضي", icon: Building2 },
-  { href: "/tasks", label: "لوحة المهام", icon: KanbanSquare },
-  { href: "/ideas", label: "راصد الأفكار", icon: Lightbulb },
-  { href: "/crm", label: "علاقات العملاء CRM", icon: Users },
-  { href: "/knowledge", label: "خزانة المعرفة", icon: BookOpen },
-];
-
-const CHANNELS_NAV_ITEMS: NavItem[] = [
+// Note: /course-waitlist is paused temporarily (page and data kept intact).
+const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "نظرة عامة", icon: LayoutDashboard },
   { href: "/insights", label: "إحصائيات إنستقرام", icon: BarChart3 },
   { href: "/automations", label: "إدارة الأتمتة", icon: SlidersHorizontal },
   { href: "/logs", label: "السجلات المباشرة", icon: Activity },
-  { href: "/course-waitlist", label: "استبيان الدورة", icon: GraduationCap },
   { href: "/blog-content", label: "محتوى المدونة", icon: FileText },
   { href: "/blog-analytics", label: "تحليلات المدونة", icon: TrendingUp },
+  { href: "/crm", label: "سجل العملاء CRM", icon: Users },
   { href: "/connections", label: "الإعدادات والربط", icon: Link2 },
 ];
 
@@ -52,51 +38,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const renderNavGroup = (title: string, items: NavItem[]) => (
-    <div className="space-y-1">
-      <p className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-slate-400">
-        {title}
-      </p>
-      {items.map((item) => {
-        const Icon = item.icon;
-        const active =
-          item.href === "/"
-            ? pathname === "/"
-            : pathname.startsWith(item.href);
-
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={() => setMobileOpen(false)}
-            className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 ${
-              active
-                ? "bg-[#0F2942] text-white"
-                : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <Icon
-              className={`h-4 w-4 shrink-0 ${
-                active ? "text-white" : "text-slate-500"
-              }`}
-            />
-            <span className="truncate">{item.label}</span>
-          </Link>
-        );
-      })}
-    </div>
-  );
-
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
       {/* Mobile top bar */}
       <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between bg-white border-b border-slate-200 px-4 h-14">
         <div className="flex items-center gap-2.5">
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#0F2942] text-white font-mono text-xs font-medium">
-            OS
+            &gt;_
           </span>
           <span className="text-sm font-semibold text-slate-900">
-            Anas Company OS
+            لوحة أنس
           </span>
         </div>
         <button
@@ -117,26 +68,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div className="hidden lg:flex items-center gap-3 px-5 h-16 border-b border-slate-200">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[#0F2942] text-white font-mono text-xs font-semibold">
-            OS
+            &gt;_
           </span>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-slate-900 truncate">
-              Anas Company OS
+              لوحة أنس
             </p>
             <p className="text-xs text-slate-500 truncate">
-              مقر الشركة الافتراضية
+              إدارة المحتوى والأتمتة
             </p>
           </div>
         </div>
 
         <nav
-          className="p-3 space-y-4 flex-1 overflow-y-auto"
+          className="p-3 space-y-1 flex-1 overflow-y-auto"
           aria-label="التنقل الرئيسي"
         >
-          {renderNavGroup("الشركة الافتراضية", COMPANY_NAV_ITEMS)}
-          <div className="border-t border-slate-100 pt-2">
-            {renderNavGroup("القنوات والمنصات", CHANNELS_NAV_ITEMS)}
-          </div>
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname.startsWith(item.href);
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors duration-150 ${
+                  active
+                    ? "bg-[#0F2942] text-white"
+                    : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${
+                    active ? "text-white" : "text-slate-500"
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="hidden lg:block p-4 border-t border-slate-200">

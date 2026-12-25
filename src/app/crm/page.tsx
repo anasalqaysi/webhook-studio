@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   Loader2,
-  MessageSquare,
   Plus,
   Trash2,
   Users,
@@ -129,20 +127,12 @@ export default function CrmPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            علاقات العملاء (CRM) — تحت إشراف علي
+            سجل العملاء (CRM)
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            سجل مبسّط وعملي للعملاء والمهتمين والمشاريع؛ يقرأه «علي» مباشرة لمساعدتك في المتابعة وصياغة العروض.
+            سجل مبسّط وعملي للعملاء والمهتمين والمشاريع ومتابعة الدفعات.
           </p>
         </div>
-
-        <Link
-          href="/office"
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-800"
-        >
-          <MessageSquare className="h-4 w-4" />
-          استشارة علي في المكتب
-        </Link>
       </div>
 
       {/* KPI Strip */}
@@ -297,7 +287,7 @@ export default function CrmPage() {
             سجل العملاء فارغ حالياً
           </p>
           <p className="text-xs text-slate-500 mt-1">
-            أضف أول عميل أو مهتم هنا وستتمكن «هند» فوراً من متابعته وتجهيز ردود مخصصة له.
+            أضف أول عميل أو مهتم هنا لمتابعة حالة مشروعه والدفعات ومواعيد التواصل.
           </p>
         </div>
       ) : (

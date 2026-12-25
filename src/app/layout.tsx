@@ -18,9 +18,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Anas Company OS — مقر الشركة الافتراضية",
+  title: "لوحة أنس — إدارة المحتوى والأتمتة",
   description:
-    "نظام الشركة الافتراضية الموحد: المكتب التفاعلي، الموظفون الذكيون، راصد الأفكار، علاقات العملاء، المدونة، والأتمتة.",
+    "لوحة موحدة لإدارة الرد الآلي، إحصائيات إنستقرام، شروحات المدونة، وسجل العملاء.",
 };
 
 export default function RootLayout({
