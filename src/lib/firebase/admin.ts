@@ -87,6 +87,7 @@ export const COLLECTIONS = {
   BLOG_SETTINGS: "blog_settings",
   BLOG_LIKES: "blog_likes",
   BLOG_ANALYTICS: "blog_analytics",
+  TIKTOK_ACCOUNTS: "tiktok_accounts",
   // Virtual Company OS collections (same Firebase project)
   COMPANY_TASKS: "company_tasks",
   COMPANY_MESSAGES: "company_messages",

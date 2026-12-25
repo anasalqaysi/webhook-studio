@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BarChart3,
+  Clapperboard,
   FileText,
   LayoutDashboard,
   Link2,
@@ -26,6 +27,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "نظرة عامة", icon: LayoutDashboard },
   { href: "/insights", label: "إحصائيات إنستقرام", icon: BarChart3 },
+  { href: "/tiktok-insights", label: "إحصائيات تيك توك", icon: Clapperboard },
   { href: "/automations", label: "إدارة الأتمتة", icon: SlidersHorizontal },
   { href: "/logs", label: "السجلات المباشرة", icon: Activity },
   { href: "/blog-content", label: "محتوى المدونة", icon: FileText },
